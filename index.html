@@ -28,8 +28,29 @@
     }
     h1 {
       font-size: 18px;
-      margin: 4px 0 12px;
+      margin: 4px 0 10px;
       text-align: center;
+    }
+    .profile-bar {
+      background: #fff;
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .profile-box {
+      display: none;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
     }
     .tabs {
       display: grid;
@@ -221,6 +242,32 @@
   <div class="container">
     <h1>店販在庫管理・報告（11店舗共有）</h1>
 
+    <!-- 担当者初期設定（自動ログイン状態保持）バー -->
+    <div id="myProfileBar" class="profile-bar">
+      <div id="myProfileStatus">👤 担当者未設定（初回に店舗・スタッフを設定すると次回から自動選択）</div>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="refresh-btn" onclick="toggleProfileBox()">初期設定・変更</button>
+        <button type="button" class="refresh-btn" onclick="clearProfile()">解除</button>
+      </div>
+    </div>
+
+    <div id="myProfileBox" class="profile-box">
+      <div style="font-weight:bold; font-size:13px; margin-bottom:8px;">この端末の担当者初期設定</div>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label for="profShopSelect">所属店舗</label>
+        <select id="profShopSelect" onchange="onProfileShopChange()">
+          <option value="">-- 店舗を選択 --</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label for="profStaffSelect">スタッフ名</label>
+        <select id="profStaffSelect">
+          <option value="">先に店舗を選択してください</option>
+        </select>
+      </div>
+      <button type="button" class="submit-btn" style="padding:10px; font-size:14px;" onclick="saveProfile()">この端末に保存してログイン状態にする</button>
+    </div>
+
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('report', this)">報告</button>
       <button class="tab-btn" onclick="switchTab('input', this)">入出庫入力</button>
@@ -379,6 +426,7 @@
   </div>
 
   <script>
+    const PROFILE_STORAGE_KEY = 'tenpan_pwa_profile_v1';
     let currentType = '入庫';
     let cachedData = null;
     let ymInitialized = false;
@@ -392,8 +440,108 @@
       if (isIos && !isStandalone) {
         document.getElementById('iosInstallBanner').style.display = 'block';
       }
+      applySavedProfileToUi();
       reloadData(getCurrentMonthFilter());
     });
+
+    function loadSavedProfile() {
+      try {
+        const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function applySavedProfileToUi() {
+      const prof = loadSavedProfile();
+      const statusEl = document.getElementById('myProfileStatus');
+      if (!prof || !prof.shop || !prof.staff) {
+        if (statusEl) {
+          statusEl.textContent = '👤 担当者未設定（初回に店舗・スタッフを設定すると次回から自動選択）';
+        }
+        return;
+      }
+      if (statusEl) {
+        statusEl.innerHTML = `✅ ログイン中：<strong>${escapeHtml(prof.shop)}</strong> ／ <strong>${escapeHtml(prof.staff)}</strong>`;
+      }
+
+      const repShopSel = document.getElementById('repShopSelect');
+      if (repShopSel && Array.from(repShopSel.options).some(o => o.value === prof.shop)) {
+        repShopSel.value = prof.shop;
+        onReportShopChange(prof.staff);
+      }
+
+      const shopSel = document.getElementById('shopSelect');
+      if (shopSel && Array.from(shopSel.options).some(o => o.value === prof.shop)) {
+        shopSel.value = prof.shop;
+      }
+    }
+
+    function toggleProfileBox() {
+      const box = document.getElementById('myProfileBox');
+      if (!box) return;
+      const isOpen = box.style.display === 'block';
+      box.style.display = isOpen ? 'none' : 'block';
+      if (!isOpen) populateProfileSelects();
+    }
+
+    function populateProfileSelects() {
+      const shops = (cachedData && cachedData.shops) ? cachedData.shops : [];
+      const prof = loadSavedProfile();
+      const profShopSel = document.getElementById('profShopSelect');
+      if (!profShopSel) return;
+
+      profShopSel.innerHTML = '<option value="">-- 店舗を選択 --</option>' +
+        shops.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+
+      if (prof && prof.shop && shops.includes(prof.shop)) {
+        profShopSel.value = prof.shop;
+        onProfileShopChange(prof.staff);
+      } else {
+        onProfileShopChange('');
+      }
+    }
+
+    function onProfileShopChange(preferredStaff) {
+      const selectedShop = document.getElementById('profShopSelect').value;
+      const staffSel = document.getElementById('profStaffSelect');
+      if (!staffSel) return;
+
+      if (!selectedShop) {
+        staffSel.innerHTML = '<option value="">先に店舗を選択してください</option>';
+        return;
+      }
+
+      const matched = (cachedData && cachedData.staffList ? cachedData.staffList : [])
+        .filter(item => item.shop === selectedShop)
+        .map(item => item.name);
+      const uniqueStaff = Array.from(new Set(matched));
+
+      staffSel.innerHTML = '<option value="">-- スタッフを選択 --</option>' +
+        uniqueStaff.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+
+      if (preferredStaff && uniqueStaff.includes(preferredStaff)) {
+        staffSel.value = preferredStaff;
+      }
+    }
+
+    function saveProfile() {
+      const shop = document.getElementById('profShopSelect').value;
+      const staff = document.getElementById('profStaffSelect').value;
+      if (!shop || !staff) {
+        alert('店舗とスタッフの両方を選択してください。');
+        return;
+      }
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({ shop, staff }));
+      applySavedProfileToUi();
+      document.getElementById('myProfileBox').style.display = 'none';
+    }
+
+    function clearProfile() {
+      localStorage.removeItem(PROFILE_STORAGE_KEY);
+      applySavedProfileToUi();
+    }
 
     async function callApiGet(monthParam) {
       const url = new URL(GAS_API_URL);
@@ -509,7 +657,15 @@
           ymInitialized = true;
         }
         populateSelects(data.shops, data.products);
-        onReportShopChange();
+        const prof = loadSavedProfile();
+        if (prof && prof.shop && data.shops.includes(prof.shop)) {
+          document.getElementById('repShopSelect').value = prof.shop;
+          document.getElementById('shopSelect').value = prof.shop;
+          onReportShopChange(prof.staff);
+        } else {
+          onReportShopChange();
+        }
+        applySavedProfileToUi();
         renderSummary();
         renderStock();
         renderHistory();
@@ -545,10 +701,11 @@
       if (prevRepProd && products.includes(prevRepProd)) repProdSel.value = prevRepProd;
     }
 
-    function onReportShopChange() {
+    function onReportShopChange(preferredStaff) {
       const selectedShop = document.getElementById('repShopSelect').value;
       const staffSel = document.getElementById('repStaffSelect');
-      const prevStaff = staffSel.value;
+      const prof = loadSavedProfile();
+      const targetStaff = preferredStaff || ((prof && prof.shop === selectedShop) ? prof.staff : staffSel.value);
 
       if (!selectedShop) {
         staffSel.innerHTML = '<option value="">先に店舗を選択してください</option>';
@@ -568,8 +725,8 @@
       staffSel.innerHTML = '<option value="">-- スタッフを選択 --</option>' +
         uniqueStaff.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
 
-      if (prevStaff && uniqueStaff.includes(prevStaff)) {
-        staffSel.value = prevStaff;
+      if (targetStaff && uniqueStaff.includes(targetStaff)) {
+        staffSel.value = targetStaff;
       }
     }
 

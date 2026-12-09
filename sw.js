@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tenpan-pwa-v1';
+const CACHE_NAME = 'tenpan-pwa-v3';
 const ASSETS = [
   './',
   './index.html',

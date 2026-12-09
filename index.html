@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1a73e8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="店販管理">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <title>店販在庫管理・報告</title>
+  <script>
+    const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbzDzJf3hPykaMuUCZn3IrRmLAkXiUumxme2PSC1ZHDrEvhHoE95GnPWkLGZJ2Yj0sDe7w/exec';
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+      margin: 0;
+      padding: 12px;
+      background-color: #f4f6f9;
+      color: #222;
+    }
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 18px;
+      margin: 4px 0 12px;
+      text-align: center;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      padding: 9px 4px;
+      border: none;
+      border-radius: 8px;
+      background: #dfe4ec;
+      color: #333;
+      font-weight: bold;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #1a73e8;
+      color: #fff;
+    }
+    .card {
+      background: #fff;
+      border-radius: 10px;
+      padding: 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      display: none;
+    }
+    .card.active {
+      display: block;
+    }
+    .form-group {
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: bold;
+      margin-bottom: 6px;
+    }
+    select, input[type="number"], input[type="text"] {
+      width: 100%;
+      padding: 11px;
+      font-size: 15px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      background: #fff;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .type-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .type-btn {
+      padding: 12px;
+      font-size: 15px;
+      font-weight: bold;
+      border: 2px solid #ccc;
+      border-radius: 8px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .type-btn.in.selected {
+      background: #e6f4ea;
+      border-color: #1e8e3e;
+      color: #137333;
+    }
+    .type-btn.out.selected {
+      background: #fce8e6;
+      border-color: #d93025;
+      color: #c5221f;
+    }
+    .submit-btn {
+      width: 100%;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: bold;
+      color: #fff;
+      background: #1a73e8;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .submit-btn.report {
+      background: #0d8050;
+    }
+    .submit-btn:disabled {
+      opacity: 0.6;
+    }
+    .helper {
+      font-size: 12px;
+      color: #555;
+      margin-top: 4px;
+    }
+    .msg {
+      margin-top: 12px;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 14px;
+      display: none;
+    }
+    .msg.success {
+      display: block;
+      background: #e6f4ea;
+      color: #137333;
+    }
+    .msg.error {
+      display: block;
+      background: #fce8e6;
+      color: #c5221f;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    th, td {
+      border-bottom: 1px solid #e5e7eb;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th {
+      background: #f8fafc;
+      font-weight: bold;
+      position: sticky;
+      top: 0;
+    }
+    td.num, th.num {
+      text-align: right;
+    }
+    tr.total-row td {
+      background: #eef4ff;
+      font-weight: bold;
+      border-top: 2px solid #93c5fd;
+      border-bottom: 2px solid #93c5fd;
+    }
+    .badge-in { color: #137333; font-weight: bold; }
+    .badge-out { color: #c5221f; font-weight: bold; }
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    .ym-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ym-select {
+      width: auto;
+      min-width: 86px;
+      padding: 7px 8px;
+      font-size: 13px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+    }
+    .refresh-btn {
+      padding: 7px 12px;
+      font-size: 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .filter-input {
+      padding: 7px 10px;
+      font-size: 13px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>店販在庫管理・報告（11店舗共有）</h1>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('report', this)">報告</button>
+      <button class="tab-btn" onclick="switchTab('input', this)">入出庫入力</button>
+      <button class="tab-btn" onclick="switchTab('summary', this)">集計</button>
+      <button class="tab-btn" onclick="switchTab('stock', this)">在庫一覧</button>
+      <button class="tab-btn" onclick="switchTab('history', this)">履歴</button>
+    </div>
+
+    <!-- 1. 報告タブ -->
+    <div id="tab-report" class="card active">
+      <div class="form-group">
+        <label for="repShopSelect">1. 店舗を選択</label>
+        <select id="repShopSelect" onchange="onReportShopChange()">
+          <option value="">読み込み中...</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="repStaffSelect">2. スタッフを選択（選択した店舗のスタッフ）</label>
+        <select id="repStaffSelect">
+          <option value="">先に店舗を選択してください</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="repProductSelect">3. 店販商品を選択</label>
+        <select id="repProductSelect">
+          <option value="">読み込み中...</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>4. 実績入力</label>
+        <div class="grid-3">
+          <div>
+            <label for="repVisitors" style="font-size:12px;">入客数</label>
+            <input type="number" id="repVisitors" min="0" step="1" placeholder="例：10">
+          </div>
+          <div>
+            <label for="repProposals" style="font-size:12px;">提案数</label>
+            <input type="number" id="repProposals" min="0" step="1" placeholder="例：5">
+          </div>
+          <div>
+            <label for="repSold" style="font-size:12px;">売れた本数</label>
+            <input type="number" id="repSold" min="0" step="1" placeholder="例：2">
+          </div>
+        </div>
+        <div class="helper">※「売れた本数」は出庫（－）扱いとなり、選択した店舗の在庫から自動で引かれます。</div>
+      </div>
+
+      <div class="form-group">
+        <label for="repNote">メモ・備考（任意）</label>
+        <input type="text" id="repNote" placeholder="例：ホームケア提案、リピート購入など">
+      </div>
+
+      <button type="button" id="repSubmitBtn" class="submit-btn report" onclick="submitReport()">報告を送信する</button>
+      <div id="repMsgBox" class="msg"></div>
+    </div>
+
+    <!-- 2. 入出庫入力タブ -->
+    <div id="tab-input" class="card">
+      <div class="form-group">
+        <label for="shopSelect">店舗</label>
+        <select id="shopSelect"><option value="">読み込み中...</option></select>
+      </div>
+
+      <div class="form-group">
+        <label for="productSelect">店販商品</label>
+        <select id="productSelect"><option value="">読み込み中...</option></select>
+      </div>
+
+      <div class="form-group">
+        <label>区分</label>
+        <div class="type-group">
+          <button type="button" id="btnIn" class="type-btn in selected" onclick="selectType('入庫')">＋ 入庫</button>
+          <button type="button" id="btnOut" class="type-btn out" onclick="selectType('出庫')">－ 出庫</button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="qtyInput">数量</label>
+        <input type="number" id="qtyInput" min="1" step="1" placeholder="例：1">
+      </div>
+
+      <div class="form-group">
+        <label for="noteInput">メモ・備考（任意）</label>
+        <input type="text" id="noteInput" placeholder="例：発注分入荷、棚卸調整など">
+      </div>
+
+      <button type="button" id="submitBtn" class="submit-btn" onclick="submitMovement()">登録する</button>
+      <div id="msgBox" class="msg"></div>
+    </div>
+
+    <!-- 3. 集計タブ -->
+    <div id="tab-summary" class="card">
+      <div class="top-bar">
+        <div class="ym-controls">
+          <select id="summaryYear" class="ym-select" aria-label="対象年" onchange="onSummaryYearMonthChange()">
+            <option value="">年（全期間）</option>
+            <option value="2025">2025年</option>
+            <option value="2026" selected>2026年</option>
+            <option value="2027">2027年</option>
+            <option value="2028">2028年</option>
+          </select>
+          <select id="summaryMonthNum" class="ym-select" aria-label="対象月" onchange="onSummaryYearMonthChange()">
+            <option value="">月（年間/全期間）</option>
+            <option value="01">1月</option>
+            <option value="02">2月</option>
+            <option value="03">3月</option>
+            <option value="04">4月</option>
+            <option value="05">5月</option>
+            <option value="06">6月</option>
+            <option value="07">7月</option>
+            <option value="08">8月</option>
+            <option value="09">9月</option>
+            <option value="10">10月</option>
+            <option value="11">11月</option>
+            <option value="12" selected>12月</option>
+          </select>
+          <button type="button" class="refresh-btn" onclick="clearSummaryYearMonth()">全期間</button>
+        </div>
+        <button type="button" class="refresh-btn" onclick="reloadData(getCurrentMonthFilter())">最新化</button>
+      </div>
+      <div class="helper" style="margin-bottom:8px;">※年と月を選ぶと月別集計、年のみ選ぶと年間合計、両方「全期間」にすると全期間合計を表示します。</div>
+      <div class="table-wrap" id="summaryTableArea">読み込み中...</div>
+    </div>
+
+    <!-- 4. 在庫一覧タブ -->
+    <div id="tab-stock" class="card">
+      <div class="top-bar">
+        <input type="text" id="stockFilter" class="filter-input" placeholder="商品名で絞り込み..." oninput="renderStock()">
+        <button type="button" class="refresh-btn" onclick="reloadData(getCurrentMonthFilter())">最新化</button>
+      </div>
+      <div class="table-wrap" id="stockTableArea">読み込み中...</div>
+    </div>
+
+    <!-- 5. 履歴タブ -->
+    <div id="tab-history" class="card">
+      <div class="top-bar">
+        <span style="font-size:13px; color:#555;">直近50件を表示</span>
+        <button type="button" class="refresh-btn" onclick="reloadData(getCurrentMonthFilter())">最新化</button>
+      </div>
+      <div class="table-wrap" id="historyTableArea">読み込み中...</div>
+    </div>
+  </div>
+
+  <!-- iPhone用アプリインストール案内バナー -->
+  <div id="iosInstallBanner" style="display:none; position:fixed; bottom:12px; left:12px; right:12px; max-width:756px; margin:0 auto; background:#1e293b; color:#fff; padding:12px 14px; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.25); z-index:9999; font-size:13px; line-height:1.5;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+      <div>
+        <strong>📱 iPhoneでアプリとしてインストールする方法</strong><br>
+        画面下の <strong>共有ボタン（□↑）</strong> を押し、<strong>「ホーム画面に追加」</strong> を選んでください。
+      </div>
+      <button type="button" onclick="document.getElementById('iosInstallBanner').style.display='none'" style="background:none; border:none; color:#cbd5e1; font-size:18px; cursor:pointer; padding:0 4px;">×</button>
+    </div>
+  </div>
+
+  <script>
+    let currentType = '入庫';
+    let cachedData = null;
+    let ymInitialized = false;
+
+    window.addEventListener('DOMContentLoaded', () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+      const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      if (isIos && !isStandalone) {
+        document.getElementById('iosInstallBanner').style.display = 'block';
+      }
+      reloadData(getCurrentMonthFilter());
+    });
+
+    async function callApiGet(monthParam) {
+      const url = new URL(GAS_API_URL);
+      url.searchParams.set('action', 'init');
+      if (monthParam !== undefined) url.searchParams.set('month', monthParam);
+      const res = await fetch(url.toString(), { method: 'GET' });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || 'データ取得に失敗しました');
+      return json.data;
+    }
+
+    async function callApiPost(action, payload) {
+      const res = await fetch(GAS_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: action, payload: payload })
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error || '送信に失敗しました');
+      return json.data;
+    }
+
+    function getCurrentMonthFilter() {
+      const yEl = document.getElementById('summaryYear');
+      const mEl = document.getElementById('summaryMonthNum');
+      const y = yEl ? yEl.value : '';
+      const m = mEl ? mEl.value : '';
+      if (y && m) return `${y}-${m}`;
+      if (y && !m) return y;
+      return '';
+    }
+
+    function applyFilterToSummaryData(data, y, m) {
+      if (!data || !data.summaryData) return [];
+      const baseList = data.summaryData;
+      if (y && m) return baseList;
+
+      const history = data.allHistory || data.historyData || [];
+      const staffList = data.staffList || [];
+      const map = new Map();
+
+      staffList.forEach(item => {
+        const key = `${item.shop}||${item.name}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            shop: item.shop,
+            staff: item.name,
+            visitors: 0,
+            proposals: 0,
+            sold: 0
+          });
+        }
+      });
+
+      history.forEach(r => {
+        const kMonth = String(r[10] || '').trim();
+        const aDate = String(r[0] || '').trim();
+        const ymMatch = kMonth.match(/^(\d{4})-(\d{2})$/) || aDate.match(/^(\d{4})[\/\-](\d{1,2})/);
+        const rowYear = ymMatch ? ymMatch[1] : '';
+        const rowMonth = ymMatch ? String(ymMatch[2]).padStart(2, '0') : '';
+
+        if (y && rowYear !== y) return;
+        if (!y && m && rowMonth !== m) return;
+
+        const shop = String(r[1] || '').trim();
+        const type = String(r[3] || '').trim();
+        const qty = Number(r[4]) || 0;
+        const staff = String(r[7] || '').trim();
+        const visitors = Number(r[8]) || 0;
+        const proposals = Number(r[9]) || 0;
+
+        if (!staff) return;
+        const key = `${shop}||${staff}`;
+        if (!map.has(key)) {
+          map.set(key, { shop: shop, staff: staff, visitors: 0, proposals: 0, sold: 0 });
+        }
+        const entry = map.get(key);
+        entry.visitors += visitors;
+        entry.proposals += proposals;
+        if (type === '出庫') {
+          entry.sold += qty;
+        }
+      });
+
+      return Array.from(map.values());
+    }
+
+    function switchTab(tabName, btnEl) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.card').forEach(c => c.classList.remove('active'));
+      btnEl.classList.add('active');
+      document.getElementById('tab-' + tabName).classList.add('active');
+      if (tabName === 'summary') renderSummary();
+      if (tabName === 'stock') renderStock();
+      if (tabName === 'history') renderHistory();
+    }
+
+    function selectType(type) {
+      currentType = type;
+      document.getElementById('btnIn').classList.toggle('selected', type === '入庫');
+      document.getElementById('btnOut').classList.toggle('selected', type === '出庫');
+    }
+
+    async function reloadData(monthParam) {
+      const serverMonthParam = (monthParam && /^\d{4}-\d{2}$/.test(monthParam)) ? monthParam : '';
+      try {
+        const data = await callApiGet(serverMonthParam);
+        cachedData = data;
+        if (!ymInitialized && data.defaultMonth && /^\d{4}-\d{2}$/.test(data.defaultMonth)) {
+          const parts = data.defaultMonth.split('-');
+          document.getElementById('summaryYear').value = parts[0];
+          document.getElementById('summaryMonthNum').value = parts[1];
+          ymInitialized = true;
+        }
+        populateSelects(data.shops, data.products);
+        onReportShopChange();
+        renderSummary();
+        renderStock();
+        renderHistory();
+      } catch (err) {
+        showBoxMsg('msgBox', '読み込みエラー: ' + err.message, 'error');
+      }
+    }
+
+    function populateSelects(shops, products) {
+      const shopSel = document.getElementById('shopSelect');
+      const prodSel = document.getElementById('productSelect');
+      const repShopSel = document.getElementById('repShopSelect');
+      const repProdSel = document.getElementById('repProductSelect');
+
+      const prevShop = shopSel.value;
+      const prevProd = prodSel.value;
+      const prevRepShop = repShopSel.value;
+      const prevRepProd = repProdSel.value;
+
+      const shopOpts = '<option value="">-- 店舗を選択 --</option>' +
+        shops.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      const prodOpts = '<option value="">-- 商品を選択 --</option>' +
+        products.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+
+      shopSel.innerHTML = shopOpts;
+      repShopSel.innerHTML = shopOpts;
+      prodSel.innerHTML = prodOpts;
+      repProdSel.innerHTML = prodOpts;
+
+      if (prevShop && shops.includes(prevShop)) shopSel.value = prevShop;
+      if (prevProd && products.includes(prevProd)) prodSel.value = prevProd;
+      if (prevRepShop && shops.includes(prevRepShop)) repShopSel.value = prevRepShop;
+      if (prevRepProd && products.includes(prevRepProd)) repProdSel.value = prevRepProd;
+    }
+
+    function onReportShopChange() {
+      const selectedShop = document.getElementById('repShopSelect').value;
+      const staffSel = document.getElementById('repStaffSelect');
+      const prevStaff = staffSel.value;
+
+      if (!selectedShop) {
+        staffSel.innerHTML = '<option value="">先に店舗を選択してください</option>';
+        return;
+      }
+
+      const matched = (cachedData && cachedData.staffList ? cachedData.staffList : [])
+        .filter(item => item.shop === selectedShop)
+        .map(item => item.name);
+
+      const uniqueStaff = Array.from(new Set(matched));
+      if (uniqueStaff.length === 0) {
+        staffSel.innerHTML = '<option value="">※マスタに該当店舗のスタッフが未登録です</option>';
+        return;
+      }
+
+      staffSel.innerHTML = '<option value="">-- スタッフを選択 --</option>' +
+        uniqueStaff.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+
+      if (prevStaff && uniqueStaff.includes(prevStaff)) {
+        staffSel.value = prevStaff;
+      }
+    }
+
+    async function submitReport() {
+      const shop = document.getElementById('repShopSelect').value;
+      const staff = document.getElementById('repStaffSelect').value;
+      const product = document.getElementById('repProductSelect').value;
+      const visitorsRaw = document.getElementById('repVisitors').value;
+      const proposalsRaw = document.getElementById('repProposals').value;
+      const soldRaw = document.getElementById('repSold').value;
+      const note = document.getElementById('repNote').value;
+      const btn = document.getElementById('repSubmitBtn');
+
+      const visitors = visitorsRaw === '' ? 0 : Number(visitorsRaw);
+      const proposals = proposalsRaw === '' ? 0 : Number(proposalsRaw);
+      const soldQty = soldRaw === '' ? 0 : Number(soldRaw);
+
+      if (!shop || !staff || !product) {
+        showBoxMsg('repMsgBox', '店舗・スタッフ・店販商品を選択してください。', 'error');
+        return;
+      }
+      if (!Number.isInteger(visitors) || visitors < 0 || !Number.isInteger(proposals) || proposals < 0 || !Number.isInteger(soldQty) || soldQty < 0) {
+        showBoxMsg('repMsgBox', '入客数・提案数・売れた本数は0以上の整数で入力してください。', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '送信中...';
+      hideBoxMsg('repMsgBox');
+
+      try {
+        const updatedData = await callApiPost('recordReport', {
+          shop: shop,
+          staff: staff,
+          product: product,
+          visitors: visitors,
+          proposals: proposals,
+          soldQty: soldQty,
+          note: note,
+          selectedMonth: getCurrentMonthFilter()
+        });
+        cachedData = updatedData;
+        document.getElementById('repVisitors').value = '';
+        document.getElementById('repProposals').value = '';
+        document.getElementById('repSold').value = '';
+        document.getElementById('repNote').value = '';
+        renderSummary();
+        renderStock();
+        renderHistory();
+        showBoxMsg('repMsgBox', `${shop}（${staff}）｜${product}：入客${visitors}・提案${proposals}・販売${soldQty}本（出庫-${soldQty}）を登録しました。`, 'success');
+      } catch (err) {
+        showBoxMsg('repMsgBox', '登録エラー: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '報告を送信する';
+      }
+    }
+
+    async function submitMovement() {
+      const shop = document.getElementById('shopSelect').value;
+      const product = document.getElementById('productSelect').value;
+      const qty = document.getElementById('qtyInput').value;
+      const note = document.getElementById('noteInput').value;
+      const btn = document.getElementById('submitBtn');
+
+      if (!shop || !product || !qty || Number(qty) < 1) {
+        showBoxMsg('msgBox', '店舗・商品・数量（1以上）を正しく入力してください。', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = '送信中...';
+      hideBoxMsg('msgBox');
+
+      try {
+        const updatedData = await callApiPost('recordMovement', {
+          shop: shop,
+          product: product,
+          type: currentType,
+          qty: Number(qty),
+          note: note,
+          selectedMonth: getCurrentMonthFilter()
+        });
+        cachedData = updatedData;
+        document.getElementById('qtyInput').value = '';
+        document.getElementById('noteInput').value = '';
+        renderSummary();
+        renderStock();
+        renderHistory();
+        showBoxMsg('msgBox', `${shop}｜${product} を「${currentType} ${qty}」で登録しました。`, 'success');
+      } catch (err) {
+        showBoxMsg('msgBox', '登録エラー: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '登録する';
+      }
+    }
+
+    function onSummaryYearMonthChange() {
+      const filterVal = getCurrentMonthFilter();
+      if (/^\d{4}-\d{2}$/.test(filterVal)) {
+        reloadData(filterVal);
+      } else {
+        renderSummary();
+      }
+    }
+
+    function clearSummaryYearMonth() {
+      document.getElementById('summaryYear').value = '';
+      document.getElementById('summaryMonthNum').value = '';
+      renderSummary();
+    }
+
+    function renderSummary() {
+      const area = document.getElementById('summaryTableArea');
+      if (!cachedData || !cachedData.summaryData) {
+        area.innerHTML = '<p style="font-size:13px; color:#666;">集計データがありません。</p>';
+        return;
+      }
+
+      const y = document.getElementById('summaryYear').value;
+      const m = document.getElementById('summaryMonthNum').value;
+      const list = applyFilterToSummaryData(cachedData, y, m);
+
+      let totalVisitors = 0;
+      let totalProposals = 0;
+      let totalSold = 0;
+
+      list.forEach(item => {
+        totalVisitors += Number(item.visitors) || 0;
+        totalProposals += Number(item.proposals) || 0;
+        totalSold += Number(item.sold) || 0;
+      });
+
+      const totalPropRate = totalVisitors > 0 ? ((totalProposals / totalVisitors) * 100).toFixed(1) + '%' : '0.0%';
+      const totalCloseRate = totalProposals > 0 ? ((totalSold / totalProposals) * 100).toFixed(1) + '%' : '0.0%';
+
+      let html = '<table><thead><tr>' +
+        '<th>店舗</th><th>スタッフ</th><th class="num">入客数</th><th class="num">提案数</th><th class="num">売れた本数</th><th class="num">提案率</th><th class="num">成約率</th>' +
+        '</tr></thead><tbody>';
+
+      html += '<tr class="total-row">' +
+        '<td>合計</td><td>全スタッフ</td>' +
+        `<td class="num">${totalVisitors}</td>` +
+        `<td class="num">${totalProposals}</td>` +
+        `<td class="num">${totalSold}</td>` +
+        `<td class="num">${totalPropRate}</td>` +
+        `<td class="num">${totalCloseRate}</td>` +
+        '</tr>';
+
+      if (list.length === 0) {
+        html += '<tr><td colspan="7" style="text-align:center; color:#666;">マスタのC列・D列に所属店舗とスタッフ名を登録すると一覧に表示されます。</td></tr>';
+      } else {
+        list.forEach(item => {
+          const v = Number(item.visitors) || 0;
+          const p = Number(item.proposals) || 0;
+          const s = Number(item.sold) || 0;
+          const propRate = v > 0 ? ((p / v) * 100).toFixed(1) + '%' : '0.0%';
+          const closeRate = p > 0 ? ((s / p) * 100).toFixed(1) + '%' : '0.0%';
+
+          html += '<tr>' +
+            `<td>${escapeHtml(item.shop)}</td>` +
+            `<td>${escapeHtml(item.staff)}</td>` +
+            `<td class="num">${v}</td>` +
+            `<td class="num">${p}</td>` +
+            `<td class="num" style="font-weight:bold;">${s}</td>` +
+            `<td class="num">${propRate}</td>` +
+            `<td class="num">${closeRate}</td>` +
+            '</tr>';
+        });
+      }
+
+      html += '</tbody></table>';
+      area.innerHTML = html;
+    }
+
+    function renderStock() {
+      const area = document.getElementById('stockTableArea');
+      if (!cachedData || !cachedData.stockData || cachedData.stockData.length === 0) {
+        area.innerHTML = '<p style="font-size:13px; color:#666;">在庫データがありません。</p>';
+        return;
+      }
+
+      const filterText = (document.getElementById('stockFilter').value || '').trim().toLowerCase();
+      const rows = cachedData.stockData;
+      const header = rows[0];
+      const bodyRows = rows.slice(1).filter(r => !filterText || String(r[0]).toLowerCase().includes(filterText));
+
+      let html = '<table><thead><tr>';
+      header.forEach((h, idx) => {
+        html += `<th class="${idx >= 1 ? 'num' : ''}">${escapeHtml(h)}</th>`;
+      });
+      html += '</tr></thead><tbody>';
+
+      bodyRows.forEach(row => {
+        html += '<tr>';
+        row.forEach((cell, idx) => {
+          const boldStyle = idx === 1 ? 'font-weight:bold;' : '';
+          html += `<td class="${idx >= 1 ? 'num' : ''}" style="${boldStyle}">${escapeHtml(cell)}</td>`;
+        });
+        html += '</tr>';
+      });
+
+      html += '</tbody></table>';
+      area.innerHTML = html;
+    }
+
+    function renderHistory() {
+      const area = document.getElementById('historyTableArea');
+      if (!cachedData || !cachedData.historyData || cachedData.historyData.length === 0) {
+        area.innerHTML = '<p style="font-size:13px; color:#666;">履歴はまだありません。</p>';
+        return;
+      }
+
+      let html = '<table><thead><tr>' +
+        '<th>日時</th><th>店舗</th><th>スタッフ</th><th>商品</th><th>区分</th><th class="num">数量</th><th class="num">入客</th><th class="num">提案</th><th>備考</th>' +
+        '</tr></thead><tbody>';
+
+      cachedData.historyData.forEach(r => {
+        const badgeClass = r[3] === '出庫' ? 'badge-out' : 'badge-in';
+        html += '<tr>' +
+          `<td>${escapeHtml(r[0])}</td>` +
+          `<td>${escapeHtml(r[1])}</td>` +
+          `<td>${escapeHtml(r[7] || '-')}</td>` +
+          `<td>${escapeHtml(r[2])}</td>` +
+          `<td class="${badgeClass}">${escapeHtml(r[3])}</td>` +
+          `<td class="num">${escapeHtml(r[4])}</td>` +
+          `<td class="num">${escapeHtml(r[8] || '-')}</td>` +
+          `<td class="num">${escapeHtml(r[9] || '-')}</td>` +
+          `<td>${escapeHtml(r[6] || '')}</td>` +
+          '</tr>';
+      });
+
+      html += '</tbody></table>';
+      area.innerHTML = html;
+    }
+
+    function showBoxMsg(id, text, type) {
+      const box = document.getElementById(id);
+      box.textContent = text;
+      box.className = 'msg ' + type;
+    }
+
+    function hideBoxMsg(id) {
+      const box = document.getElementById(id);
+      box.className = 'msg';
+      box.textContent = '';
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
